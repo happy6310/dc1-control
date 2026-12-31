@@ -17,9 +17,10 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 #notice{position:fixed;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;background:#193c35;color:white;border-radius:8px;padding:10px 16px}
 #notice:empty,.error:empty{display:none}.error{color:#9a301b}.empty{padding:16px 0;color:var(--muted)}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 :focus-visible{outline:3px solid #d79524;outline-offset:2px}.rule{margin-top:8px}
+.outlet-label{display:flex;align-items:center;gap:8px;min-width:0;flex:1}.outlet-number{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:5px;background:#e4eee9;font-weight:700}.outlet-text{overflow-wrap:anywhere;min-width:0}.rename{font-size:13px;padding:5px 8px}.toggle{flex-shrink:0}
 </style>
 <main>
-<header><h1>DC1 插排</h1><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
+<header><div><h1>DC1 插排</h1><small id="version">版本 1.2.1</small></div><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
 <section><div class="heading"><h2>我的设备</h2><button class="primary" id="add">添加设备</button></div><div class="grid" id="devices"></div></section>
 <section><div class="heading"><h2>定时任务</h2><button id="schedule">添加定时</button></div><div id="rules"></div></section>
 </main>
@@ -34,6 +35,7 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 <label>操作<select id="action"><option value="on">打开</option><option value="off">关闭</option></select></label>
 <label>执行时间（路由器本地时间）<input type="time" id="when" required></label>
 <div>每周重复<div class="days" id="days"></div></div></div><p class="error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button class="primary">保存</button></div></form></dialog>
+<dialog id="outletDialog"><form id="outletForm"><h2 id="outletTitle">修改插孔名称</h2><div class="fields"><label>插孔名称<input id="outletName" maxlength="48" placeholder="留空恢复默认名称"></label></div><p class="error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button class="primary">保存</button></div></form></dialog>
 <dialog id="settingsDialog"><form id="settingsForm"><h2>设置</h2><div class="fields">
 <label>日志保留天数<input id="retention" type="number" min="1" max="3650" required></label>
 <label>独立页面访问<select id="passwordRequired"><option value="true">使用密码</option><option value="false">免密码访问</option></select></label>
@@ -98,7 +100,14 @@ function renderDevices() {
       },'toggle'+(online&&on?' on':''));
       b.disabled = !online || [...pending].some(k=>k.startsWith(d.mac+':'));
       b.setAttribute('aria-label',d.name+' '+ch+' '+b.textContent);
-      row.append(el('span',ch),b); card.append(row);
+      const label=el('div',undefined,'outlet-label');
+      if(i>0){
+        label.append(el('span',String(i),'outlet-number'),el('span',d.outlets?.[i-1] || '插孔 '+i,'outlet-text'));
+        const rename=button('改名',()=>editOutlet(d,i),'rename');
+        rename.setAttribute('aria-label',d.name+' 插孔 '+i+' 改名');
+        row.append(label,rename,b);
+      }else{row.append(el('span',ch),b);}
+      card.append(row);
     });
     root.append(card);
   }
@@ -133,6 +142,7 @@ async function refresh() {
     if(seq!==sequence)return;
     const changedRules = JSON.stringify([state.rules,state.devices.map(d=>[d.name,d.outlets])]) !== JSON.stringify([next.rules,next.devices.map(d=>[d.name,d.outlets])]);
     state=next; failed=false;
+    $('version').textContent=state.version==='1.2.1'?'版本 1.2.1':'页面 1.2.1 · 服务 '+(state.version || '旧版，请升级服务');
     $('clock').textContent='路由器时间 '+state.localtime;
     renderDevices();
     if(changedRules || !$('rules').childNodes.length)renderRules();
@@ -162,6 +172,17 @@ function editDevice(d) {
   for(const n of state.nearby) $('nearby').add(new Option(n.ip+' · '+n.mac,n.mac));
   openDialog('deviceDialog');
 }
+let editingOutlet=null;
+function editOutlet(device,channel){
+  editingOutlet={mac:device.mac,channel};
+  $('outletTitle').textContent=device.name+' · 插孔 '+channel;
+  $('outletName').value=device.outlets?.[channel-1] || '';
+  openDialog('outletDialog');
+}
+$('outletForm').onsubmit=e=>{
+  e.preventDefault();
+  save('outletDialog','outlet',{...editingOutlet,name:$('outletName').value.trim()});
+};
 $('nearby').onchange=()=>{$('mac').value=$('nearby').value;};
 $('add').onclick=()=>editDevice(null);
 async function save(dialog, path, data) {
@@ -208,7 +229,7 @@ $('settingsForm').onsubmit=e=>{
   if($('passwordRequired').value==='false' && !confirm('启用免密码访问？可以连接此页面的人都能控制插排。')) return;
   save('settingsDialog','settings',{retention_days:Number($('retention').value),password_required:$('passwordRequired').value==='true',password:$('newPassword').value});
 };
-const operationNames={device:'保存设备', 'remove-device':'移除设备', rule:'添加定时', 'remove-rule':'删除定时', settings:'修改设置'};
+const operationNames={outlet:'修改插孔名称',device:'保存设备', 'remove-device':'移除设备', rule:'添加定时', 'remove-rule':'删除定时', settings:'修改设置'};
 let logs=[];
 $('logs').onclick=async()=>{
   openDialog('logsDialog');

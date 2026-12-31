@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-ACTIONS = {"device", "remove-device", "rule", "remove-rule", "switch", "settings"}
+ACTIONS = {"device", "remove-device", "rule", "remove-rule", "switch", "settings", "outlet"}
 
 
 def invoke(method, params):

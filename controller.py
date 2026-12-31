@@ -20,6 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parent
+VERSION = '1.2.1'
 
 
 class Problem(Exception):
@@ -211,7 +212,7 @@ class Controller:
             known = {d['mac'] for d in devices}
             nearby = [dict(mac=k, ip=s.ip) for k, s in self.live.items() if k not in known]
             rules = [dict(r) for r in db.execute('SELECT * FROM rules ORDER BY clock, id')]
-        return dict(devices=devices, nearby=nearby, rules=rules, localtime=time.strftime('%H:%M %Z'), settings=self.settings())
+        return dict(devices=devices, nearby=nearby, rules=rules, localtime=time.strftime('%H:%M %Z'), settings=self.settings(), version=VERSION)
 
     def registered(self, mac):
         if not self.db.execute('SELECT 1 FROM devices WHERE mac=?', (mac,)).fetchone():
@@ -275,7 +276,15 @@ class Controller:
                                (json.dumps([n.strip() for n in outlets], ensure_ascii=False), mac))
                 return
             self.registered(mac)
-            if path == '/api/remove-device':
+            if path == '/api/outlet':
+                channel, name = data.get('channel'), data.get('name')
+                if type(channel) is not int or not 1 <= channel <= 3 or not isinstance(name, str) or len(name.strip()) > 48:
+                    raise Problem('请选择插孔 1 至 3，名称最多 48 个字符')
+                row = db.execute('SELECT outlets FROM devices WHERE mac=?', (mac,)).fetchone()
+                outlets = json.loads(row['outlets'])
+                outlets[channel - 1] = name.strip()
+                db.execute('UPDATE devices SET outlets=? WHERE mac=?', (json.dumps(outlets, ensure_ascii=False), mac))
+            elif path == '/api/remove-device':
                 db.execute('DELETE FROM devices WHERE mac=?', (mac,))
             elif path == '/api/rule':
                 channel, on = target(data)

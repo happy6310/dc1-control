@@ -6,7 +6,7 @@ from pathlib import Path
 import tarfile
 
 SOURCE = Path(__file__).resolve().parent
-VERSION = "1.2.0-1"
+VERSION = "1.2.1-1"
 
 
 def tar_bytes(files, include_dirs=True):

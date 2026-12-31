@@ -41,6 +41,18 @@ class SettingsTests(unittest.TestCase):
             self.app.change('/api/device', dict(mac=MAC, name='x', outlets=['incomplete']))
         self.assertEqual(self.app.snapshot()['devices'][0]['name'], '改名')
 
+    def test_individual_outlet_rename(self):
+        self.app.change('/api/device', dict(mac=MAC, name='strip', outlets=['A', 'B', 'C']))
+        self.app.change('/api/outlet', dict(mac=MAC, channel=2, name='New name'))
+        device = self.app.snapshot()['devices'][0]
+        self.assertEqual(device['outlets'], ['A', 'New name', 'C'])
+        self.assertEqual(self.app.snapshot()['version'], '1.2.1')
+        self.app.change('/api/outlet', dict(mac=MAC, channel=2, name=''))
+        self.assertEqual(self.app.snapshot()['devices'][0]['outlets'], ['A', '', 'C'])
+        for channel in (0, 4, True):
+            with self.assertRaises(Problem):
+                self.app.change('/api/outlet', dict(mac=MAC, channel=channel, name='invalid'))
+
     def test_logs_and_retention(self):
         self.app.change('/api/device', dict(mac=MAC, name='鱼缸', outlets=['灯', '', '']))
         with self.assertRaises(Problem):

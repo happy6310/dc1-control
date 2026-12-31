@@ -4,7 +4,7 @@
 
 ## 安装到 OpenWrt
 
-1. 在 LuCI 的「系统 → 软件包 → 上传软件包」中选择 `dc1-control_1.2.0-1_all.ipk` 并安装。软件包声明了 `python3` 和 `python3-sqlite3` 依赖。如提示找不到依赖，先在同一页面更新软件包列表，再上传安装。
+1. 在 LuCI 的「系统 → 软件包 → 上传软件包」中选择 `dc1-control_1.2.1-1_all.ipk` 并安装。软件包声明了 `python3` 和 `python3-sqlite3` 依赖。如提示找不到依赖，先在同一页面更新软件包列表，再上传安装。
 2. 安装会注册并启动服务。网页账号为 `dc1`，在路由器终端执行 `cat /etc/dc1-control/password` 查看随机密码。服务启动时生成密码。确认系统已校时、时区正确。若使用源码部署，可将本目录复制到路由器并执行 `sh install-openwrt.sh`。开发机可用 `python3 build_ipk.py` 重新生成上传包。
 3. 默认监听逻辑接口 `lan` 的 IPv4 地址。若设备在其他接口，用 `uci set dc1control.main.interface='你的接口名'`、`uci commit dc1control`、`/etc/init.d/dc1-control restart` 更改。用 `logread -e dc1-control` 和 `ss -lnt`（或 `netstat -lnt`）检查启动结果。
 4. 在**插排实际使用的 DNS 服务器**上，把 `smartplugconnect.phicomm.com` 的 A 记录指向服务所在的 LAN 地址。例如在雅典娜的 LuCI「网络 → DHCP/DNS → 主机名」添加该域名和 `192.168.10.1`。使用其他 DNS 或代理 DNS 时也要确保此域名返回同一内网地址。放行插排所在网络到服务 LAN 地址的 TCP 8000。
@@ -56,7 +56,7 @@ python3 controller.py serve --data "$HOME/dc1-data" --lan 192.168.10.2 --lan-web
 
 ## 1.2.0 的插孔名称、日志与访问设置
 
-点每张设备卡片的「管理」，可填写插孔 1、2、3 的名称。编号固定保留，定时页面和操作日志同步显示名称。旧设备升级时名称默认为空，已有设备和规则自动迁移。
+页面顶部显示版本号。点每个插孔旁的「改名」可修改名称，清空名称恢复默认。也可以点设备卡片的「管理」批量修改三个插孔名称。编号固定保留，定时页面和操作日志同步显示名称。旧设备升级时名称默认为空，已有设备和规则自动迁移。
 
 「操作日志」可查看及下载最近 200 条。完整文件按日保存在数据目录，文件名为 operations-YYYY-MM-DD.jsonl。每行一条 JSON，包含带时区时间、操作、设备、插孔、目标状态、来源（手动或定时）和结果。设备管理、定时规则修改及设置修改也会记录。文件使用服务主机的本地时间。
 
@@ -73,7 +73,7 @@ python3 controller.py serve --data "$HOME/dc1-data" --lan 192.168.10.2 --lan-web
 ## 开发、反馈与发布
 
 运行 python3 -m unittest -v 执行测试，python3 build_ipk.py 生成 .ipk。
-GitHub Actions 在提交后测试并构建，推送与包版本匹配的 v1.2.0 标签后生成 Release 安装包。
+GitHub Actions 在提交后测试并构建，推送与包版本匹配的 v1.2.1 标签后生成 Release 安装包。
 
 反馈问题请提供固件和包版本、复现步骤、页面错误以及匿名化的日志。数据目录包含凭据和设备信息，分享时请移除这些内容。
 
