@@ -70,9 +70,17 @@ function message(text) {
   toastTimer = setTimeout(() => $('notice').textContent = '', 4500);
 }
 async function change(path, data) {
-  if (window.frameElement?.dc1Request) return window.frameElement.dc1Request(path, data);
+  const bridge = window.frameElement?.dc1Request ||
+    (window.parent !== window ? [...window.parent.document.querySelectorAll('iframe')].find(f => f.contentWindow === window)?.dc1Request : null);
+  if (bridge) return bridge(path, data);
   const r = await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-DC1':'1'},body:JSON.stringify(data)});
-  if (!r.ok) throw new Error((await r.json()).error || '操作失败');
+  if (!r.ok) {
+    const text = await r.text();
+    let detail = '操作失败';
+    try { detail = JSON.parse(text).error || detail; } catch (_) {}
+    if (text.includes('<html') || text.includes('<h1>')) detail = '控制接口未连接：请从 LuCI 菜单打开 DC1 控制台，不要直接打开静态页面';
+    throw new Error(detail);
+  }
 }
 function renderDevices() {
   const root = $('devices');
@@ -130,7 +138,9 @@ function renderRules() {
   }
 }
 async function readState() {
-  if (window.frameElement?.dc1Request) return window.frameElement.dc1Request('state');
+  const bridge = window.frameElement?.dc1Request ||
+    (window.parent !== window ? [...window.parent.document.querySelectorAll('iframe')].find(f => f.contentWindow === window)?.dc1Request : null);
+  if (bridge) return bridge('state');
   const r = await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
   if (!r.ok) throw new Error('无法连接控制服务');
   return r.json();
