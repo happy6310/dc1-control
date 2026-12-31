@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DC1 插排</title>
+<style>
+:root{color-scheme:light;--ink:#15332f;--muted:#526a65;--line:#ccdad4;--green:#006755;--paper:#f5f7f3}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:30px 18px 64px}header,.heading,.row,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:2px solid var(--ink);padding-bottom:16px}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,5vw,44px);letter-spacing:-.04em}h2{font-size:22px}h3{font-size:19px;overflow-wrap:anywhere}
+section{margin-top:28px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:12px;margin-top:10px}
+.card,dialog{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}.row{padding:10px 0;border-top:1px solid var(--line);flex-wrap:nowrap}.row:last-child{padding-bottom:0}
+small,.muted{color:var(--muted)}.meta{margin:3px 0 12px;font-size:13px;color:var(--muted)}button,select,input{font:inherit}
+button{border:1px solid var(--line);border-radius:7px;padding:8px 12px;background:white;color:var(--ink);cursor:pointer;min-height:42px}button:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:default}
+.primary,.on{background:var(--green);border-color:var(--green);color:white}.toggle{min-width:76px;font-weight:650}.badge{font-size:13px;color:var(--green);font-weight:650}
+dialog{width:min(450px,94%);color:var(--ink);max-height:92vh}dialog::backdrop{background:#132e2bab}.fields{display:grid;gap:12px;margin:16px 0}
+label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;border:1px solid #a3b8b0;border-radius:6px;background:white;color:var(--ink)}
+.days{display:flex;flex-wrap:wrap;gap:8px}.days label{display:flex;align-items:center}.days input{width:18px;min-height:20px}
+#notice{position:fixed;z-index:2;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;background:#193c35;color:white;border-radius:8px;padding:10px 16px}
+#notice:empty,.error:empty{display:none}.error{color:#9a301b}.empty{padding:16px 0;color:var(--muted)}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+:focus-visible{outline:3px solid #d79524;outline-offset:2px}.rule{margin-top:8px}
+</style>
+<main>
+<header><h1>DC1 插排</h1><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
+<section><div class="heading"><h2>我的设备</h2><button class="primary" id="add">添加设备</button></div><div class="grid" id="devices"></div></section>
+<section><div class="heading"><h2>定时任务</h2><button id="schedule">添加定时</button></div><div id="rules"></div></section>
+</main>
+<div id="notice" role="status"></div>
+<dialog id="deviceDialog"><form id="deviceForm"><h2 id="deviceTitle">添加设备</h2><div class="fields">
+<label id="nearbyLabel">已发现的插排<select id="nearby"></select></label>
+<label>设备 MAC 地址<input id="mac" required placeholder="AA:BB:CC:DD:EE:FF" maxlength="17" autocapitalize="characters" spellcheck="false"></label>
+<label>设备名称<input id="deviceName" required maxlength="48" placeholder="例如：书房排插"></label><div id="outletNames"></div></div>
+<p class="error" role="alert"></p><div class="toolbar"><button type="button" id="remove">移除设备</button><div class="actions"><button type="button" data-close>取消</button><button class="primary">保存</button></div></div></form></dialog>
+<dialog id="ruleDialog"><form id="ruleForm"><h2>添加定时</h2><div class="fields">
+<label>设备<select id="ruleDevice" required></select></label><label>开关<select id="channel"></select></label>
+<label>操作<select id="action"><option value="on">打开</option><option value="off">关闭</option></select></label>
+<label>执行时间（路由器本地时间）<input type="time" id="when" required></label>
+<div>每周重复<div class="days" id="days"></div></div></div><p class="error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button class="primary">保存</button></div></form></dialog>
+<dialog id="settingsDialog"><form id="settingsForm"><h2>设置</h2><div class="fields">
+<label>日志保留天数<input id="retention" type="number" min="1" max="3650" required></label>
+<label>独立页面访问<select id="passwordRequired"><option value="true">使用密码</option><option value="false">免密码访问</option></select></label>
+<label>新密码<input id="newPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="留空保留当前密码"></label>
+<p class="muted">免密码时，能够访问此页面的人可以控制插排和修改设置。LuCI 入口使用路由器登录账号。</p>
+</div><p class="error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button class="primary">保存</button></div></form></dialog>
+<dialog id="logsDialog"><h2>操作日志</h2><div class="fields"><button id="downloadLogs">下载最近 200 条</button><div id="logEntries"></div></div><button data-close>关闭</button><p class="error"></p></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const channels = ['总开关','插孔 1','插孔 2','插孔 3'];
+function channelName(d, i) {
+  return i === 0 ? '总开关' : '插孔 ' + i + (d?.outlets?.[i-1] ? ' · ' + d.outlets[i-1] : '');
+}
+const weekdays = ['一','二','三','四','五','六','日'];
+let state = {devices:[], rules:[], nearby:[]}, pending = new Set(), failed = false;
+let sequence = 0, toastTimer;
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function button(text, fn, cls) {
+  const b = el('button',text,cls);
+  b.onclick = fn;
+  return b;
+}
+function message(text) {
+  $('notice').textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('notice').textContent = '', 4500);
+}
+async function change(path, data) {
+  if (window.frameElement?.dc1Request) return window.frameElement.dc1Request(path, data);
+  const r = await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-DC1':'1'},body:JSON.stringify(data)});
+  if (!r.ok) throw new Error((await r.json()).error || '操作失败');
+}
+function renderDevices() {
+  const root = $('devices');
+  root.replaceChildren();
+  if (!state.devices.length) root.append(el('p','还没有设备。可从已发现的插排中选择，或输入 MAC 地址添加。','empty'));
+  for (const d of state.devices) {
+    const card = el('article',undefined,'card'), top = el('div',undefined,'heading');
+    top.append(el('h3',d.name),button('管理',()=>editDevice(d)));
+    const online = d.online && !failed;
+    const status = failed ? '连接中断' : online ? '在线' : '离线';
+    const seen = d.seen ? ' · 上报 '+new Date(d.seen*1000).toLocaleTimeString() : '';
+    card.append(top,el('p',status+' · '+(d.ip || d.mac)+seen,'meta'));
+    channels.forEach((_,i)=>{
+      const ch = channelName(d,i);
+      const row = el('div',undefined,'row'), on = Boolean(d.mask & (1<<i));
+      const wait = pending.has(d.mac+':'+i);
+      const b = button(wait?'待确认':online?(on?'已开':'已关'):'未知',async()=>{
+        const key = d.mac+':'+i;
+        pending.add(key); renderDevices();
+        try {
+          await change('switch',{mac:d.mac,channel:i,on:!on});
+          message(d.name+' · '+ch+'已确认'+(on?'关闭':'打开'));
+        } catch(e) { message(e.message); }
+        finally { await refresh(); pending.delete(key); renderDevices(); }
+      },'toggle'+(online&&on?' on':''));
+      b.disabled = !online || [...pending].some(k=>k.startsWith(d.mac+':'));
+      b.setAttribute('aria-label',d.name+' '+ch+' '+b.textContent);
+      row.append(el('span',ch),b); card.append(row);
+    });
+    root.append(card);
+  }
+}
+function renderRules() {
+  const root = $('rules');
+  root.replaceChildren();
+  if (!state.rules.length) root.append(el('p','暂无定时任务','empty'));
+  for (const r of state.rules) {
+    const d = state.devices.find(x=>x.mac===r.mac);
+    const card = el('article',undefined,'card rule'), row=el('div',undefined,'heading');
+    const days = r.days===127?'每天':'周'+weekdays.filter((_,i)=>r.days & (1<<i)).join('、');
+    row.append(el('strong',r.clock+' · '+days),button('删除',async()=>{
+      if (!confirm('删除这个定时任务？')) return;
+      try { await change('remove-rule',{id:r.id}); await refresh(); } catch(e) { message(e.message); }
+    }));
+    card.append(row,el('p',d.name+' · '+channelName(d,r.channel)+' · '+(r.action?'打开':'关闭')));
+    if (r.last_run) card.append(el('small',r.last_run+' · '+r.outcome));
+    root.append(card);
+  }
+}
+async function readState() {
+  if (window.frameElement?.dc1Request) return window.frameElement.dc1Request('state');
+  const r = await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if (!r.ok) throw new Error('无法连接控制服务');
+  return r.json();
+}
+async function refresh() {
+  const seq = ++sequence;
+  try {
+    const next = await readState();
+    if(seq!==sequence)return;
+    const changedRules = JSON.stringify([state.rules,state.devices.map(d=>[d.name,d.outlets])]) !== JSON.stringify([next.rules,next.devices.map(d=>[d.name,d.outlets])]);
+    state=next; failed=false;
+    $('clock').textContent='路由器时间 '+state.localtime;
+    renderDevices();
+    if(changedRules || !$('rules').childNodes.length)renderRules();
+    $('schedule').disabled=!state.devices.length;
+  } catch(e) {
+    if(seq!==sequence)return;
+    failed=true; $('clock').textContent='无法连接控制服务'; renderDevices();
+  }
+}
+function openDialog(id) {
+  const dlg=$(id);
+  dlg.querySelector('.error').textContent='';
+  dlg.showModal();
+}
+function editDevice(d) {
+  $('deviceTitle').textContent=d?'管理设备':'添加设备';
+  $('mac').value=d?d.mac:''; $('mac').readOnly=!!d;
+  $('deviceName').value=d?d.name:'';
+  $('outletNames').replaceChildren();
+  for(let i=1;i<=3;i++){
+    const label=el('label','插孔 '+i+' 名称'), input=el('input');
+    input.id='outlet'+i; input.maxLength=48; input.placeholder='例如：鱼缸灯';
+    input.value=d?.outlets?.[i-1] || ''; label.append(input); $('outletNames').append(label);
+  }
+  $('remove').hidden=!d; $('nearbyLabel').style.display=d?'none':'';
+  $('nearby').replaceChildren(new Option(state.nearby.length?'选择插排或手动输入':'暂无发现，可手动输入',''));
+  for(const n of state.nearby) $('nearby').add(new Option(n.ip+' · '+n.mac,n.mac));
+  openDialog('deviceDialog');
+}
+$('nearby').onchange=()=>{$('mac').value=$('nearby').value;};
+$('add').onclick=()=>editDevice(null);
+async function save(dialog, path, data) {
+  const dlg=$(dialog);
+  const buttons=dlg.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try { await change(path,data); dlg.close(); await refresh(); }
+  catch(e) { dlg.querySelector('.error').textContent=e.message; }
+  finally { buttons.forEach(b=>b.disabled=false); }
+}
+$('remove').onclick=()=>{
+  if(confirm('移除这台设备及其定时任务？'))save('deviceDialog','remove-device',{mac:$('mac').value});
+};
+$('deviceForm').onsubmit=e=>{
+  e.preventDefault();
+  save('deviceDialog','device',{mac:$('mac').value.trim(),name:$('deviceName').value.trim(),outlets:[1,2,3].map(i=>$('outlet'+i).value.trim())});
+};
+channels.forEach((name,i)=>$('channel').add(new Option(name,String(i))));
+weekdays.forEach((name,i)=>{
+  const label=el('label'), box=el('input'); box.type='checkbox'; box.value=i; box.defaultChecked=true;
+  label.append(box,document.createTextNode(name)); $('days').append(label);
+});
+$('schedule').onclick=()=>{
+  $('ruleDevice').replaceChildren(...state.devices.map(d=>new Option(d.name,d.mac)));
+  $('ruleForm').reset(); updateChannels(); openDialog('ruleDialog');
+};
+$('ruleForm').onsubmit=e=>{
+  e.preventDefault();
+  const days=[...$('days').querySelectorAll(':checked')].reduce((n,b)=>n | (1<<Number(b.value)),0);
+  save('ruleDialog','rule',{mac:$('ruleDevice').value,channel:Number($('channel').value),on:$('action').value==='on',clock:$('when').value,days});
+};
+function updateChannels(){
+  const d=state.devices.find(d=>d.mac===$('ruleDevice').value);
+  $('channel').replaceChildren(...channels.map((_,i)=>new Option(channelName(d,i),String(i))));
+}
+$('ruleDevice').onchange=updateChannels;
+$('settings').onclick=()=>{
+  $('retention').value=state.settings?.retention_days || 30;
+  $('passwordRequired').value=String(state.settings?.password_required ?? true);
+  $('newPassword').value=''; openDialog('settingsDialog');
+};
+$('settingsForm').onsubmit=e=>{
+  e.preventDefault();
+  if($('passwordRequired').value==='false' && !confirm('启用免密码访问？可以连接此页面的人都能控制插排。')) return;
+  save('settingsDialog','settings',{retention_days:Number($('retention').value),password_required:$('passwordRequired').value==='true',password:$('newPassword').value});
+};
+const operationNames={device:'保存设备', 'remove-device':'移除设备', rule:'添加定时', 'remove-rule':'删除定时', settings:'修改设置'};
+let logs=[];
+$('logs').onclick=async()=>{
+  openDialog('logsDialog');
+  $('logEntries').textContent='正在读取…';
+  try {
+    let reply;
+    if(window.frameElement?.dc1Request)reply=await window.frameElement.dc1Request('logs');
+    else {const response=await fetch('/api/logs'); if(!response.ok)throw Error('读取失败');reply=await response.json();}
+    logs=reply.logs;
+    $('logEntries').replaceChildren();
+    for(const row of logs){
+      const item=el('p');
+      const operation=row.action==='switch'?(row.device+' · '+(row.channel===0?'总开关':'插孔 '+row.channel)+' · '+row.outlet+' · '+(row.on?'打开':'关闭')+' · '+(row.source==='schedule'?'定时':'手动')):operationNames[row.action] || row.action;
+      item.append(el('small',row.time),el('span',' '+operation+' · '+row.outcome));
+      $('logEntries').append(item);
+    }
+    if(!logs.length)$('logEntries').textContent='暂无操作日志';
+  }catch(e){$('logEntries').textContent=e.message;}
+};
+$('downloadLogs').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([logs.map(row=>JSON.stringify(row)).join('\n')+'\n'],{type:'application/x-ndjson'}));
+  const link=el('a');link.href=url;link.download='dc1-operations.jsonl';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+async function poll(){await refresh();setTimeout(poll,3000);}
+poll();
+</script>
+</html>

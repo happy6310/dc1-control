@@ -1,0 +1,7 @@
+{
+    "dc1-control": {
+        "description": "Manage DC1 power strips",
+        "read": { "ubus": { "dc1-control": ["state", "logs"] } },
+        "write": { "ubus": { "dc1-control": ["change"] } }
+    }
+}

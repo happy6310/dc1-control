@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.ipk
+*.tar.gz
+*.db
+*.db-journal
+*.jsonl
+password
+password.new
+data/
+dist/
+.DS_Store

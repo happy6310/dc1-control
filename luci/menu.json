@@ -1,0 +1,8 @@
+{
+    "admin/services/dc1-control": {
+        "title": "DC1 插排",
+        "order": 70,
+        "action": { "type": "view", "path": "dc1-control" },
+        "depends": { "acl": ["dc1-control"] }
+    }
+}
