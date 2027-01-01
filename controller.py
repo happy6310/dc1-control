@@ -197,8 +197,13 @@ class Controller:
 
     @contextmanager
     def transaction(self):
-        with self.lock, self.db:
-            yield self.db
+        with self.lock:
+            nested = self.db.in_transaction
+            if nested:
+                yield self.db
+            else:
+                with self.db:
+                    yield self.db
 
     def snapshot(self):
         hostnames = {}
@@ -252,6 +257,33 @@ class Controller:
                        on=on)
 
     def change(self, path, data):
+        if path == '/api/import':
+            if data.get('format') != 'dc1-config-v1' or not isinstance(data.get('devices'), list) or not isinstance(data.get('rules'), list):
+                raise Problem('配置文件格式无效')
+            with self.transaction() as db:
+                backup = self.directory / ('backup-' + str(time.time_ns()) + '.sqlite3')
+                with sqlite3.connect(backup) as destination:
+                    self.db.backup(destination)
+                backup.chmod(0o600)
+                db.execute('SAVEPOINT config_import')
+                try:
+                    db.execute('DELETE FROM rules')
+                    db.execute('DELETE FROM devices')
+                    for device in data['devices']:
+                        self.change_data('/api/device', device)
+                    for rule in data['rules']:
+                        self.change_data('/api/rule', dict(rule, on=bool(rule.get('action'))))
+                    days = data.get('settings', {}).get('retention_days', 30)
+                    if type(days) is not int or not 1 <= days <= 3650:
+                        raise Problem('日志保留天数无效')
+                    db.execute("UPDATE settings SET value=? WHERE key='retention_days'", (str(days),))
+                    db.execute('RELEASE config_import')
+                except Exception:
+                    db.execute('ROLLBACK TO config_import')
+                    db.execute('RELEASE config_import')
+                    raise
+            self.audit('import', '已导入配置')
+            return
         if path == '/api/settings':
             self.configure(data)
             return
@@ -415,6 +447,9 @@ class WebHandler(BaseHTTPRequestHandler):
             self.reply(200, {'logs': self.server.app.logs()})
         elif self.path == '/api/state':
             self.reply(200, self.server.app.snapshot())
+        elif self.path == '/api/config':
+            with self.server.app.transaction() as db:
+                self.reply(200, {'format':'dc1-config-v1', 'devices':[dict(r, outlets=json.loads(r['outlets'])) for r in db.execute('SELECT mac,name,outlets FROM devices')], 'rules':[dict(r) for r in db.execute('SELECT mac,channel,action,days,clock FROM rules')], 'settings':{'retention_days':self.server.app.settings()['retention_days']}})
         else:
             self.reply(404, {})
 
@@ -425,7 +460,7 @@ class WebHandler(BaseHTTPRequestHandler):
             if self.headers.get('X-DC1') != '1' or self.headers.get_content_type() != 'application/json':
                 raise Problem('请求格式无效', 403)
             size = int(self.headers.get('Content-Length', 0))
-            if not 1 <= size <= 4096:
+            if not 1 <= size <= 262144:
                 raise Problem('请求长度无效')
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):

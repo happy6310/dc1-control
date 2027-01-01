@@ -46,7 +46,7 @@ class SettingsTests(unittest.TestCase):
         self.app.change('/api/outlet', dict(mac=MAC, channel=2, name='New name'))
         device = self.app.snapshot()['devices'][0]
         self.assertEqual(device['outlets'], ['A', 'New name', 'C'])
-        self.assertEqual(self.app.snapshot()['version'], '1.2.1')
+        self.assertEqual(self.app.snapshot()['version'], __import__('controller').VERSION)
         self.app.change('/api/outlet', dict(mac=MAC, channel=2, name=''))
         self.assertEqual(self.app.snapshot()['devices'][0]['outlets'], ['A', '', 'C'])
         for channel in (0, 4, True):

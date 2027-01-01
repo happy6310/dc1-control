@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-ACTIONS = {"device", "remove-device", "rule", "remove-rule", "switch", "settings", "outlet"}
+ACTIONS = {"device", "remove-device", "rule", "remove-rule", "switch", "settings", "outlet", "import"}
 
 
 def invoke(method, params):
@@ -16,7 +16,7 @@ def invoke(method, params):
         if action not in ACTIONS:
             return {"error": "无效操作"}
         payload = params["payload"].encode()
-        if len(payload) > 4096 or not isinstance(json.loads(payload), dict):
+        if len(payload) > 262144 or not isinstance(json.loads(payload), dict):
             return {"error": "请求格式无效"}
     password = Path("/etc/dc1-control/password").read_text().strip()
     token = base64.b64encode(("dc1:" + password).encode()).decode()

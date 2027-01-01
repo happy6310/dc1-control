@@ -46,6 +46,20 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 <dialog id="logsDialog"><h2>操作日志</h2><div class="fields"><button id="downloadLogs">下载最近 200 条</button><div id="logEntries"></div></div><button data-close>关闭</button><p class="error"></p></dialog>
 <script>
 'use strict';
+document.addEventListener('DOMContentLoaded',()=>{
+ const exportButton=document.createElement('button'); exportButton.textContent='导出配置';
+ const importButton=document.createElement('button'); importButton.textContent='导入配置';
+ document.querySelector('header .actions').append(exportButton,importButton);
+ exportButton.onclick=()=>{
+  const config={format:'dc1-config-v1',devices:state.devices.map(d=>({mac:d.mac,name:d.name,outlets:d.outlets})),rules:state.rules.map(r=>({mac:r.mac,channel:r.channel,action:r.action,days:r.days,clock:r.clock})),settings:{retention_days:state.settings.retention_days}};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download='dc1-config.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+ importButton.onclick=()=>{
+  const input=document.createElement('input');input.type='file';input.accept='.json,application/json';
+  input.onchange=async()=>{try{const file=input.files[0];if(!file)return;if(file.size>262144)throw Error('文件不能超过 256 KB');const config=JSON.parse(await file.text());if(!confirm('导入将覆盖设备和定时任务，当前配置会自动备份。继续？'))return;await change('import',config);await refresh();message('配置已导入');}catch(e){message(e.message);}};input.click();
+ };
+});
 const $ = id => document.getElementById(id);
 const diag = $('diagnosticPanel');
 $('diagnostics').onclick = () => { diag.hidden = !diag.hidden; diag.scrollIntoView({behavior:'smooth',block:'start'}); };

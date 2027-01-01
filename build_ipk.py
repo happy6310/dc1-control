@@ -4,9 +4,14 @@ import gzip
 import io
 from pathlib import Path
 import tarfile
+import re
 
 SOURCE = Path(__file__).resolve().parent
 VERSION = "1.2.8-1"
+
+def versioned(name):
+    text = (SOURCE / name).read_text()
+    return re.sub(r'1\.2\.\d+', VERSION.split('-')[0], text).encode()
 
 
 def tar_bytes(files, include_dirs=True):
@@ -33,11 +38,11 @@ def maintainer_script(action):
 
 def build(destination):
     data = tar_bytes([
-        ("usr/lib/dc1-control/controller.py", 0o644, (SOURCE / "controller.py").read_bytes()),
-        ("usr/lib/dc1-control/index.html", 0o644, (SOURCE / "index.html").read_bytes()),
+        ("usr/lib/dc1-control/controller.py", 0o644, versioned("controller.py")),
+        ("usr/lib/dc1-control/index.html", 0o644, versioned("index.html")),
         ("etc/init.d/dc1-control", 0o755, (SOURCE / "dc1-control.init").read_bytes()),
         ("www/luci-static/resources/view/dc1-control.js", 0o644, (SOURCE / "luci/dc1-control.js").read_bytes()),
-        ("www/luci-static/resources/dc1-control/index.html", 0o644, (SOURCE / "index.html").read_bytes()),
+        ("www/luci-static/resources/dc1-control/index.html", 0o644, versioned("index.html")),
         ("usr/share/luci/menu.d/dc1-control.json", 0o644, (SOURCE / "luci/menu.json").read_bytes()),
         ("usr/share/rpcd/acl.d/dc1-control.json", 0o644, (SOURCE / "luci/acl.json").read_bytes()),
         ("usr/libexec/rpcd/dc1-control", 0o755, (SOURCE / "luci/rpc.py").read_bytes()),
