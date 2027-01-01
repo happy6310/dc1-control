@@ -8,7 +8,7 @@ main{max-width:920px;margin:auto;padding:30px 18px 64px}header,.heading,.row,.to
 header{border-bottom:2px solid var(--ink);padding-bottom:16px}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,5vw,44px);letter-spacing:-.04em}h2{font-size:22px}h3{font-size:19px;overflow-wrap:anywhere}
 section{margin-top:28px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:12px;margin-top:10px}
 .card,dialog{background:white;border:1px solid var(--line);border-radius:12px;padding:18px}.row{padding:10px 0;border-top:1px solid var(--line);flex-wrap:nowrap}.row:last-child{padding-bottom:0}
-small,.muted{color:var(--muted)}.meta{margin:3px 0 12px;font-size:13px;color:var(--muted)}button,select,input{font:inherit}
+small,.muted{color:var(--muted)}.meta{margin:3px 0 12px;font-size:13px;color:var(--muted)}.device-info{display:grid;gap:3px;margin:6px 0 14px;font-size:14px;color:var(--muted)}.device-info span{overflow-wrap:anywhere}button,select,input{font:inherit}
 button{border:1px solid var(--line);border-radius:7px;padding:8px 12px;background:white;color:var(--ink);cursor:pointer;min-height:42px}button:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:default}
 .primary,.on{background:var(--green);border-color:var(--green);color:white}.toggle{min-width:76px;font-weight:650}.badge{font-size:13px;color:var(--green);font-weight:650}
 dialog{width:min(450px,94%);color:var(--ink);max-height:92vh}dialog::backdrop{background:#132e2bab}.fields{display:grid;gap:12px;margin:16px 0}
@@ -98,7 +98,7 @@ function renderDevices() {
     const online = d.online && !failed;
     const status = failed ? '连接中断' : online ? '在线' : '离线';
     const seen = d.seen ? ' · 上报 '+new Date(d.seen*1000).toLocaleTimeString() : '';
-    card.append(top,el('p',status+' · '+(d.hostname || '未提供主机名')+' · '+(d.ip || '未提供 IP')+' · '+d.mac+seen,'meta'));
+    const info=el('div',undefined,'device-info'); info.append(el('span','状态：'+status+seen),el('span','主机名：'+(d.hostname || '未提供')),el('span','IP 地址：'+(d.ip || '未提供')),el('span','MAC 地址：'+d.mac)); card.append(top,info);
     channels.forEach((_,i)=>{
       const ch = channelName(d,i);
       const row = el('div',undefined,'row'), on = Boolean(d.mask & (1<<i));
@@ -158,7 +158,7 @@ async function refresh() {
     if(seq!==sequence)return;
     const changedRules = JSON.stringify([state.rules,state.devices.map(d=>[d.name,d.outlets])]) !== JSON.stringify([next.rules,next.devices.map(d=>[d.name,d.outlets])]);
     state=next; failed=false;
-    $('version').textContent=state.version==='1.2.5'?'版本 1.2.5':'页面 1.2.5 · 服务 '+(state.version || '旧版，请升级服务');
+    $('version').textContent=state.version==='1.2.8'?'版本 1.2.8':'页面 1.2.8 · 服务 '+(state.version || '旧版，请升级服务');
     $('clock').textContent='路由器时间 '+state.localtime;
     renderDevices();
     if(changedRules || !$('rules').childNodes.length)renderRules();
