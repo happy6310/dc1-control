@@ -20,9 +20,10 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 .outlet-label{display:flex;align-items:center;gap:8px;min-width:0;flex:1}.outlet-number{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:5px;background:#e4eee9;font-weight:700}.outlet-text{overflow-wrap:anywhere;min-width:0}.rename{font-size:13px;padding:5px 8px}.toggle{flex-shrink:0}
 </style>
 <main>
-<header><div><h1>DC1 插排</h1><small id="version">版本 1.2.3</small><br><a id="standalone" target="_blank" rel="noopener">独立服务地址</a></div><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
+<header><div><h1>DC1 插排</h1><small id="version">版本 1.2.3</small><br><a id="standalone" target="_blank" rel="noopener">独立服务地址</a></div><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="diagnostics">网络诊断</button><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
 <section><div class="heading"><h2>我的设备</h2><button class="primary" id="add">添加设备</button></div><div class="grid" id="devices"></div></section>
 <section><div class="heading"><h2>定时任务</h2><button id="schedule">添加定时</button></div><div id="rules"></div></section>
+<section id="diagnosticPanel" hidden><div class="card"><h2>自动发现检查</h2><p class="meta">DC1 必须把 smartplugconnect.phicomm.com 解析到本路由器，并通过 TCP 8000 连接控制服务。</p><ol><li>在 DHCP/DNS 主机名中添加 smartplugconnect.phicomm.com → 路由器 LAN IP。</li><li>OpenClash 将该域名加入直连，不要使用 Fake-IP。</li><li>确保插排网段可以访问路由器 TCP 8000。</li><li>终端执行：<code>nslookup smartplugconnect.phicomm.com</code>、<code>ss -lnt | grep 8000</code>、<code>logread -e dc1-control</code>。</li></ol><button id="copyDiag">复制排查命令</button></div></section>
 </main>
 <div id="notice" role="status"></div>
 <dialog id="deviceDialog"><form id="deviceForm"><h2 id="deviceTitle">添加设备</h2><div class="fields">
@@ -46,6 +47,9 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const diag = $('diagnosticPanel');
+$('diagnostics').onclick = () => { diag.hidden = !diag.hidden; diag.scrollIntoView({behavior:'smooth',block:'start'}); };
+$('copyDiag').onclick = async () => { await navigator.clipboard.writeText('nslookup smartplugconnect.phicomm.com\nss -lnt | grep 8000\nlogread -e dc1-control'); message('排查命令已复制'); };
 const standalone = $('standalone');
 if (standalone) { standalone.href = location.protocol + '//' + location.hostname + ':8788/'; standalone.textContent = '独立服务地址：' + standalone.href; }
 const channels = ['总开关','插孔 1','插孔 2','插孔 3'];
