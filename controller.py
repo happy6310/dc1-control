@@ -201,16 +201,24 @@ class Controller:
             yield self.db
 
     def snapshot(self):
+        hostnames = {}
+        try:
+            for line in Path('/tmp/dhcp.leases').read_text().splitlines():
+                fields = line.split()
+                if len(fields) >= 4 and fields[1] != '*':
+                    hostnames[fields[1].upper()] = fields[3]
+        except OSError:
+            pass
         with self.transaction() as db:
             devices = []
             for d in db.execute('SELECT * FROM devices ORDER BY name, mac'):
                 strip = self.live.get(d['mac'])
                 report = strip.report if strip else self.last.get(d['mac'])
                 fresh = bool(strip and report and time.time() - report[1] < 15)
-                devices.append(dict(d, outlets=json.loads(d['outlets']), ip=strip.ip if strip else None, online=fresh,
+                devices.append(dict(d, hostname=hostnames.get(d['mac'], ''), outlets=json.loads(d['outlets']), ip=strip.ip if strip else None, online=fresh,
                                     mask=report[0] if fresh else None, seen=report[1] if report else None))
             known = {d['mac'] for d in devices}
-            nearby = [dict(mac=k, ip=s.ip) for k, s in self.live.items() if k not in known]
+            nearby = [dict(mac=k, hostname=hostnames.get(k, ''), ip=s.ip) for k, s in self.live.items() if k not in known]
             rules = [dict(r) for r in db.execute('SELECT * FROM rules ORDER BY clock, id')]
         return dict(devices=devices, nearby=nearby, rules=rules, localtime=time.strftime('%H:%M %Z'), settings=self.settings(), version=VERSION)
 

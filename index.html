@@ -98,7 +98,7 @@ function renderDevices() {
     const online = d.online && !failed;
     const status = failed ? '连接中断' : online ? '在线' : '离线';
     const seen = d.seen ? ' · 上报 '+new Date(d.seen*1000).toLocaleTimeString() : '';
-    card.append(top,el('p',status+' · '+(d.ip || d.mac)+seen,'meta'));
+    card.append(top,el('p',status+' · '+(d.hostname || '未提供主机名')+' · '+(d.ip || '未提供 IP')+' · '+d.mac+seen,'meta'));
     channels.forEach((_,i)=>{
       const ch = channelName(d,i);
       const row = el('div',undefined,'row'), on = Boolean(d.mask & (1<<i));
@@ -185,7 +185,7 @@ function editDevice(d) {
   }
   $('remove').hidden=!d; $('nearbyLabel').style.display=d?'none':'';
   $('nearby').replaceChildren(new Option(state.nearby.length?'选择插排或手动输入':'暂无发现，可手动输入',''));
-  for(const n of state.nearby) $('nearby').add(new Option(n.ip+' · '+n.mac,n.mac));
+  for(const n of state.nearby) $('nearby').add(new Option((n.hostname || '未提供主机名')+' · '+(n.ip || '未提供 IP')+' · '+n.mac,n.mac));
   openDialog('deviceDialog');
 }
 let editingOutlet=null;
