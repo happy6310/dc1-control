@@ -1,80 +1,156 @@
-# DC1 插排控制台
+# DC1 插排远程控制台
 
-在手机浏览器中管理多台原厂斐讯 DC1。支持总开关、三个分控、状态回读、每天或按星期定时。只有控制服务需要常开。设备、名称、规则和执行结果保存在 SQLite，通过 MAC 地址匹配设备，IP 地址可变。
+面向 OpenWrt/ImmortalWRT 的斐讯 DC1 多设备控制系统。通过路由器或其他常开 Linux 主机提供手机网页，实现状态查看、总开关、三个插孔独立控制、定时任务、插孔改名、操作日志和可选密码保护。
 
-## 安装到 OpenWrt
+当前版本：**1.2.3**
 
-1. 在 LuCI 的「系统 → 软件包 → 上传软件包」中选择 `dc1-control_1.2.1-1_all.ipk` 并安装。软件包声明了 `python3` 和 `python3-sqlite3` 依赖。如提示找不到依赖，先在同一页面更新软件包列表，再上传安装。
-2. 安装会注册并启动服务。网页账号为 `dc1`，在路由器终端执行 `cat /etc/dc1-control/password` 查看随机密码。服务启动时生成密码。确认系统已校时、时区正确。若使用源码部署，可将本目录复制到路由器并执行 `sh install-openwrt.sh`。开发机可用 `python3 build_ipk.py` 重新生成上传包。
-3. 默认监听逻辑接口 `lan` 的 IPv4 地址。若设备在其他接口，用 `uci set dc1control.main.interface='你的接口名'`、`uci commit dc1control`、`/etc/init.d/dc1-control restart` 更改。用 `logread -e dc1-control` 和 `ss -lnt`（或 `netstat -lnt`）检查启动结果。
-4. 在**插排实际使用的 DNS 服务器**上，把 `smartplugconnect.phicomm.com` 的 A 记录指向服务所在的 LAN 地址。例如在雅典娜的 LuCI「网络 → DHCP/DNS → 主机名」添加该域名和 `192.168.10.1`。使用其他 DNS 或代理 DNS 时也要确保此域名返回同一内网地址。放行插排所在网络到服务 LAN 地址的 TCP 8000。
-5. 手机连接家里 Wi-Fi，打开 [独立控制台](http://192.168.10.1:8788/)，使用第二步的专用账号登录。iPhone 可用 Safari 的「分享 → 添加到主屏幕」，安卓可在浏览器菜单中添加快捷方式。此 HTTP 入口供可信家庭内网使用。若只需要 LuCI 或 HTTPS 入口，执行 `uci set dc1control.main.lan_web=0`、`uci commit dc1control`、`/etc/init.d/dc1-control restart`。也可以登录 LuCI，进入 **服务 → DC1 插排**（假设路由器 LAN 为 192.168.10.1，直达地址为 `http://192.168.10.1/cgi-bin/luci/admin/services/dc1-control`）。面板使用当前 LuCI 会话。若刚升级后菜单未刷新，重新登录一次。独立网页也可用 SSH 隧道访问：从电脑执行 `ssh -L 8788:127.0.0.1:8788 root@192.168.10.1`，保持连接并打开 `http://127.0.0.1:8788/` 登录。其他主机地址请自行替换。
-6. 点「添加设备」，按列表中的 IP 和 MAC 选择目标并命名。可按 MAC 手动预先添加尚未上线的设备。设备只有完成协议握手且回报有效状态才会出现在发现列表。如仍未出现，先核对 DNS、端口和设备固件。若需要断电重连，请选下游用电设备可以断电的时候。
-7. 定时任务按控制主机本地时间执行。先用一个空插孔进行手动和定时验证，再接入实际负载。
+## 功能
 
-在使用 OpenClash 的雅典娜上，如果两台设备已添加但仍离线，可按[OpenClash 冲突排查](docs/openclash.md)核对 DNS 和连接方向。
+- 自动发现并按 MAC 地址管理多台 DC1，IP 变化不影响设备身份；
+- 实时显示在线状态、最近上报时间和开关状态；
+- 总开关、插孔 1/2/3 手动开关；插孔编号固定、名称可修改；
+- 按星期和时间执行重复定时任务；
+- 操作日志 JSONL 文件、网页查看/下载和按天保留；
+- 可选密码保护；LuCI、独立手机网页、HTTPS 反向代理三种访问方式；
+- 不依赖 NAS，路由器本身即可运行。
 
-## 手机从外网访问
+## 技术方案
 
-OpenWrt 版同时监听回环地址和设备 LAN 地址，端口为 8788。公网使用 HTTPS 站点，反向代理到 `127.0.0.1:8788`。在同一主机上建独立的 HTTPS 反向代理站点，使用 DDNS 域名及匹配的有效证书。下面是 Nginx 的 server 配置示例，端口、域名和证书路径请替换成自己的值。使用 LuCI Nginx Manager 时可填写相同的上游和监听参数。账号校验由控制后台执行。
+DC1 主动连接控制服务 TCP 8000。`controller.py` 使用原厂协议完成握手、状态回读和开关控制；网页服务监听 8788，LuCI 通过 rpcd 转发操作。设备以 MAC 为永久标识，状态保存在 SQLite，定时任务按主机本地时间调度。
+
+```text
+DC1 ──TCP 8000──> controller.py ──> SQLite
+手机/LuCI ──HTTP/HTTPS 8788──> 网页/API ──> rpcd bridge
+```
+
+本项目只控制开关状态，不测量功率、电流或温度。
+
+## 项目结构
+
+```text
+dc1-control/
+├── controller.py          # 协议、HTTP API、状态、定时、日志
+├── index.html             # 手机端独立网页
+├── luci/                  # LuCI 视图和 rpcd 插件
+├── dc1-control.init       # OpenWrt procd 启动脚本
+├── build_ipk.py           # 生成 .ipk
+├── install-openwrt.sh     # 源码安装脚本
+├── test_controller.py     # 控制测试
+├── test_settings.py       # 设置、日志、改名、认证测试
+├── docs/                  # 专题文档
+├── CHANGELOG.md           # 版本记录
+└── LICENSE               # MIT
+```
+
+## 安装
+
+### LuCI 上传
+
+在「系统 → 软件包 → 上传软件包」上传 `dc1-control_1.2.3-1_all.ipk`。依赖缺失时先更新软件包列表。
+
+### SSH 命令行
+
+```sh
+cd /tmp
+wget -O dc1-control.ipk https://github.com/happy6310/dc1-control/releases/download/v1.2.3/dc1-control_1.2.3-1_all.ipk
+opkg install --force-reinstall /tmp/dc1-control.ipk
+/etc/init.d/dc1-control restart
+rm -f /tmp/luci-indexcache.* /tmp/luci-modulecache.*
+/etc/init.d/rpcd restart
+```
+
+检查安装：
+
+```sh
+opkg list-installed | grep dc1-control
+/etc/init.d/dc1-control status
+cat /etc/dc1-control/password
+```
+
+### 源码/开发
+
+```sh
+python3 -m unittest -v
+python3 build_ipk.py
+sh install-openwrt.sh
+```
+
+## 首次配置
+
+1. 校准路由器时间、时区和 DNS；
+2. 将 `smartplugconnect.phicomm.com` 解析到控制主机 LAN 地址；
+3. 放行插排网络到控制主机 TCP 8000；
+4. 从 LuCI「服务 → DC1 插排」或 `http://路由器IP:8788/` 打开控制台；
+5. 添加设备，按发现列表选择 IP/MAC 或手动填写 MAC；
+6. 先用空插孔测试手动开关和定时，再连接实际负载。
+
+默认账号为 `dc1`，密码在 `/etc/dc1-control/password`。默认数据目录为 `/etc/dc1-control`。
+
+## 外网访问
+
+推荐 DDNS + HTTPS 反向代理，只暴露 HTTPS 端口，不要把 8000 或 LuCI 直接暴露公网：
 
 ```nginx
-server {
-    listen 8443 ssl;
-    server_name dc1.example.com;
-    ssl_certificate /path/to/fullchain.pem;
-    ssl_certificate_key /path/to/privkey.pem;
-
-    location / {
-        proxy_pass http://127.0.0.1:8788;
-        proxy_set_header Host $http_host;
-    }
+location / {
+    proxy_pass http://127.0.0.1:8788;
+    proxy_set_header Host $http_host;
 }
 ```
 
-检查 Nginx 配置并重载后，在手机打开 `https://你的DDNS域名:8443/`，用账号 `dc1` 及安装时生成的密码登录，可以添加到主屏幕。AX6600 直接持有公网 IP 时，为这个 HTTPS 监听端口创建 WAN 入站规则。公网 IP 位于上级路由器时，将该端口映射到控制主机，并放行相应入站流量。公网入口仅需指向这个独立站点，LuCI 和设备通信端口保留内网访问。切换手机至移动网络，验证登录、状态回读和定时页面。
+公网入口必须使用强密码和有效 HTTPS 证书。免密码模式仅适合可信内网。
 
-## 迁移到其他 Linux 主机
+## 使用技巧
 
-安装 Python 3.8 或更高版本，带标准库 sqlite3。将本目录复制到新主机。以下示例将数据保存在当前用户的目录，请把 LAN 地址换成本机实际地址。
+- 设备名称用于房间或用途，插孔名称用于灯、鱼缸、NAS 等负载；
+- 设备 IP 可变化，管理身份以 MAC 为准；
+- OpenClash 中将 DC1 域名和 TCP 8000 加入直连；
+- 升级固件前备份 `/etc/dc1-control`；
+- 定时按控制主机本地时间执行，离线期间不会补发错过的动作。
+
+## 常见问题
+
+### 页面没有版本号或“改名”按钮
 
 ```sh
-python3 controller.py setup --data "$HOME/dc1-data"
-python3 controller.py serve --data "$HOME/dc1-data" --lan 192.168.10.2 --lan-web
+rm -f /tmp/luci-indexcache.* /tmp/luci-modulecache.*
+/etc/init.d/rpcd restart
+/etc/init.d/uhttpd restart
 ```
 
-可由 systemd 或其他服务管理器运行同一条 serve 命令，设为开机启动。网页仍使用同机反向代理。迁移已有部署时，先停止旧服务（OpenWrt 用 `/etc/init.d/dc1-control stop`），将整个数据目录复制到新主机并限制为服务账号可读写，将 DNS 和 HTTPS 代理改到新主机。OpenWrt 默认数据目录为 `/etc/dc1-control`。目录包含登录凭据，备份请妥善保管。OpenWrt 固件升级前请备份本目录，升级后重装程序再恢复数据。
+然后重新登录 LuCI。独立页面可用 `http://路由器IP/luci-static/resources/dc1-control/index.html?v=1` 验证。
 
-## 状态和定时语义
+### `Unexpected token '<' ... is not valid JSON`
 
-- 「已开」「已关」来自设备最新回读。控制前重新读取所有开关，只修改目标位，再回读确认。实体按键的变化会在下一轮轮询时显示。离线或网页失联时显示未知。
-- 「总开关」与插孔分控使用原厂固件的四个状态位，页面表示开关状态，不测量插孔是否带电。
-- 定时规则保存后按选中的星期重复。每次启动或经过分钟边界时检查当前分钟。当天同一规则同一分钟最多派发一次。离线、服务停机或未得到确认的动作不会在以后补发。服务在执行期间断电时，任务可能显示“待确认”，请检查设备实际状态。
-- 管理设备可以改名或移除。移除也会清除它的定时规则。数据目录与源代码分开保存。
+通常是直接打开了静态页面，或 LuCI 外层页面仍是旧缓存。请从 LuCI 菜单进入并清理缓存。
 
-协议参考：[原厂 DC1 的多设备状态回读与控制实例](https://gist.github.com/congpeijun/7d69803617208ffa4ddd0409f21d0e83)。
+### 设备离线
 
-## 1.2.0 的插孔名称、日志与访问设置
+检查 DNS、TCP 8000、OpenClash 代理和日志：
 
-页面顶部显示版本号。点每个插孔旁的「改名」可修改名称，清空名称恢复默认。也可以点设备卡片的「管理」批量修改三个插孔名称。编号固定保留，定时页面和操作日志同步显示名称。旧设备升级时名称默认为空，已有设备和规则自动迁移。
+```sh
+logread -e dc1-control
+ss -lnt | grep -E '8000|8788'
+```
 
-「操作日志」可查看及下载最近 200 条。完整文件按日保存在数据目录，文件名为 operations-YYYY-MM-DD.jsonl。每行一条 JSON，包含带时区时间、操作、设备、插孔、目标状态、来源（手动或定时）和结果。设备管理、定时规则修改及设置修改也会记录。文件使用服务主机的本地时间。
+### 依赖缺失
 
-「设置」可修改保留天数，范围 1 至 3650，默认 30。按日期保留当天及最近指定天数，启动、分钟检查、日志写入及读取时清理过期文件。网页下载限最近 200 条，完整历史可从数据目录按日期取出。
+确认固件有 `python3` 和 `python3-sqlite3`；极简固件需手动安装依赖。
 
-同一设置页面可切换使用密码或免密码。新密码至少 8 个字符，留空保留当前密码。更换后立即生效，浏览器可能要求重新输入。LuCI 使用路由器会话。免密码模式下，能够访问独立页面的人可以操作插排、查看日志并修改设置。公网入口建议使用 HTTPS 和密码。
+### 忘记密码
 
-## 兼容性与验证
+```sh
+cat /etc/dc1-control/password
+```
 
-原厂 DC1 由设备主动连接服务。已在两台原厂设备上验证真实状态回读。Python 要求 3.8 以上并带 sqlite3。opkg 安装包需要 LuCI，其他 Linux 可直接运行 Python。不同第三方固件需要对应协议支持。
+## 适用环境与限制
 
-本地测试覆盖模拟设备控制和定时、旧数据库迁移、插孔名称、日志保留、密码修改及免密码切换。请在可断电的空插孔上验证首次开关操作。
+推荐 OpenWrt/ImmortalWRT、Python 3.8+、带 SQLite 的固件；也可运行在 Debian/Ubuntu 等常开 Linux。控制服务需要持续运行，但不需要 NAS。不同 DC1 固件或第三方硬件可能存在协议差异。
 
-## 开发、反馈与发布
+## 开发与发布
 
-运行 python3 -m unittest -v 执行测试，python3 build_ipk.py 生成 .ipk。
-GitHub Actions 在提交后测试并构建，推送与包版本匹配的 v1.2.1 标签后生成 Release 安装包。
+```sh
+python3 -m unittest -v
+python3 build_ipk.py
+```
 
-反馈问题请提供固件和包版本、复现步骤、页面错误以及匿名化的日志。数据目录包含凭据和设备信息，分享时请移除这些内容。
-
-代码使用 [MIT License](LICENSE)。版本变化见 [更新记录](CHANGELOG.md)。
+GitHub Actions 运行测试并构建安装包，版本标签使用 `vX.Y.Z`，安装包发布在 GitHub Releases。项目采用 [MIT License](LICENSE)，更新记录见 [CHANGELOG.md](CHANGELOG.md)，OpenClash 专题见 [docs/openclash.md](docs/openclash.md)。
