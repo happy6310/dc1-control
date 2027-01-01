@@ -20,7 +20,7 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 .outlet-label{display:flex;align-items:center;gap:8px;min-width:0;flex:1}.outlet-number{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:5px;background:#e4eee9;font-weight:700}.outlet-text{overflow-wrap:anywhere;min-width:0}.rename{font-size:13px;padding:5px 8px}.toggle{flex-shrink:0}
 </style>
 <main>
-<header><div><h1>DC1 插排</h1><small id="version">版本 1.2.1</small></div><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
+<header><div><h1>DC1 插排</h1><small id="version">版本 1.2.3</small><br><a id="standalone" target="_blank" rel="noopener">独立服务地址</a></div><div class="actions"><span class="muted" id="clock">正在连接…</span><button id="settings">设置</button><button id="logs">操作日志</button></div></header>
 <section><div class="heading"><h2>我的设备</h2><button class="primary" id="add">添加设备</button></div><div class="grid" id="devices"></div></section>
 <section><div class="heading"><h2>定时任务</h2><button id="schedule">添加定时</button></div><div id="rules"></div></section>
 </main>
@@ -46,6 +46,8 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const standalone = $('standalone');
+if (standalone) { standalone.href = location.protocol + '//' + location.hostname + ':8788/'; standalone.textContent = '独立服务地址：' + standalone.href; }
 const channels = ['总开关','插孔 1','插孔 2','插孔 3'];
 function channelName(d, i) {
   return i === 0 ? '总开关' : '插孔 ' + i + (d?.outlets?.[i-1] ? ' · ' + d.outlets[i-1] : '');
@@ -152,7 +154,7 @@ async function refresh() {
     if(seq!==sequence)return;
     const changedRules = JSON.stringify([state.rules,state.devices.map(d=>[d.name,d.outlets])]) !== JSON.stringify([next.rules,next.devices.map(d=>[d.name,d.outlets])]);
     state=next; failed=false;
-    $('version').textContent=state.version==='1.2.1'?'版本 1.2.1':'页面 1.2.1 · 服务 '+(state.version || '旧版，请升级服务');
+    $('version').textContent=state.version==='1.2.2'?'版本 1.2.3':'页面 1.2.3 · 服务 '+(state.version || '旧版，请升级服务');
     $('clock').textContent='路由器时间 '+state.localtime;
     renderDevices();
     if(changedRules || !$('rules').childNodes.length)renderRules();
