@@ -13,7 +13,7 @@ return view.extend({
         var panel = E('iframe', {
             title: 'DC1 插排控制台',
             style: 'width:100%;height:78vh;border:0;',
-            src: L.resource('dc1-control/index.html') + '?v=1.2.1'
+            src: L.resource('dc1-control/index.html') + '?v=1.2.2'
         });
         panel.dc1Request = async function(action, payload) {
             var reply = action === 'state' ? await state() : action === 'logs' ? await logs() : await change(action, JSON.stringify(payload));
