@@ -7,7 +7,7 @@ import tarfile
 import re
 
 SOURCE = Path(__file__).resolve().parent
-VERSION = "1.2.8-1"
+VERSION = "1.2.9-1"
 
 def versioned(name):
     text = (SOURCE / name).read_text()
@@ -41,7 +41,7 @@ def build(destination):
         ("usr/lib/dc1-control/controller.py", 0o644, versioned("controller.py")),
         ("usr/lib/dc1-control/index.html", 0o644, versioned("index.html")),
         ("etc/init.d/dc1-control", 0o755, (SOURCE / "dc1-control.init").read_bytes()),
-        ("www/luci-static/resources/view/dc1-control.js", 0o644, (SOURCE / "luci/dc1-control.js").read_bytes()),
+        ("www/luci-static/resources/view/dc1-entry.js", 0o644, (SOURCE / "luci/dc1-entry.js").read_bytes()),
         ("www/luci-static/resources/dc1-control/index.html", 0o644, versioned("index.html")),
         ("usr/share/luci/menu.d/dc1-control.json", 0o644, (SOURCE / "luci/menu.json").read_bytes()),
         ("usr/share/rpcd/acl.d/dc1-control.json", 0o644, (SOURCE / "luci/acl.json").read_bytes()),
