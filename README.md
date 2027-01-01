@@ -103,7 +103,7 @@ location / {
 
 - 设备名称用于房间或用途，插孔名称用于灯、鱼缸、NAS 等负载；
 - 设备 IP 可变化，管理身份以 MAC 为准；
-- OpenClash 中将 DC1 域名和 TCP 8000 加入直连；
+- OpenClash 中将 DC1 域名加入 Fake-IP 过滤并直连；
 - 升级固件前备份 `/etc/dc1-control`；
 - 定时按控制主机本地时间执行，离线期间不会补发错过的动作。
 
@@ -131,6 +131,29 @@ rm -f /tmp/luci-indexcache.* /tmp/luci-modulecache.*
 logread -e dc1-control
 ss -lnt | grep -E '8000|8788'
 ```
+
+### OpenClash 中配置 DC1 自动发现
+
+如果执行 `nslookup smartplugconnect.phicomm.com` 返回 `198.18.x.x`，说明域名被 Fake-IP 接管，DC1 不会连接到控制服务。请在 LuCI 中打开：
+
+```text
+服务 → OpenClash → 覆写设置 → DNS设置
+```
+
+勾选 **Fake-IP-Filter**，在列表最后添加：
+
+```text
+# DC1
+smartplugconnect.phicomm.com
+```
+
+保存并应用 OpenClash 配置，然后重启 DNS 或 OpenClash。再次检查：
+
+```sh
+nslookup smartplugconnect.phicomm.com
+```
+
+结果应返回路由器 LAN 地址（例如 `192.168.10.1`），不能是 `198.18.x.x`。如果仍未生效，先重启 OpenClash，再断电重启 DC1，等待 10～30 秒后刷新“添加设备”。
 
 ### 依赖缺失
 
