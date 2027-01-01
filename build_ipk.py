@@ -7,7 +7,7 @@ import tarfile
 import re
 
 SOURCE = Path(__file__).resolve().parent
-VERSION = "1.2.9-1"
+VERSION = "1.2.10-1"
 
 def versioned(name):
     text = (SOURCE / name).read_text()

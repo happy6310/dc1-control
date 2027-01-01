@@ -24,6 +24,20 @@ label{display:grid;gap:4px}input,select{width:100%;min-height:44px;padding:8px;b
 <section><div class="heading"><h2>我的设备</h2><button class="primary" id="add">添加设备</button></div><div class="grid" id="devices"></div></section>
 <section><div class="heading"><h2>定时任务</h2><button id="schedule">添加定时</button></div><div id="rules"></div></section>
 <section id="diagnosticPanel" hidden><div class="card"><h2>自动发现检查</h2><p class="meta">DC1 必须把 smartplugconnect.phicomm.com 解析到本路由器，并通过 TCP 8000 连接控制服务。</p><ol><li>在 DHCP/DNS 主机名中添加 smartplugconnect.phicomm.com → 路由器 LAN IP。</li><li>OpenClash 将该域名加入直连，不要使用 Fake-IP。</li><li>确保插排网段可以访问路由器 TCP 8000。</li><li>终端执行：<code>nslookup smartplugconnect.phicomm.com</code>、<code>ss -lnt | grep 8000</code>、<code>logread -e dc1-control</code>。</li></ol><button id="copyDiag">复制排查命令</button></div></section>
+<nav role="tablist" aria-label="控制台导航" id="pageTabs" style="display:flex;gap:8px;margin-top:20px"><button role="tab" aria-selected="true" id="controlTab">设备控制</button><button role="tab" aria-selected="false" id="helpTab">使用帮助</button></nav>
+<section id="helpPanel" hidden role="tabpanel" aria-labelledby="helpTab"><div class="card" style="line-height:1.9">
+<h2>使用帮助与功能说明</h2>
+<p>项目地址：<a href="https://github.com/happy6310/dc1-control" target="_blank" rel="noopener">github.com/happy6310/dc1-control</a>。安装包和更新记录见项目 Releases；问题反馈请附版本、复现步骤及脱敏日志。</p>
+<h3>1. 添加与识别设备</h3><p>DC1 使用原厂协议主动连接控制服务，并非扫描局域网。设备联网且完成握手后，会出现在添加设备的发现列表。已添加的设备会隐藏，避免重复添加；列表为空不代表现有设备连接失败。也可手动填写 MAC 和设备名称。</p>
+<p>设备名称由用户修改；主机名来自路由器 DHCP 租约，只读，未提供时显示空缺提示；IP 是当前地址，可能变化；MAC 是持久身份。修改已有设备请点“管理”，无需重新添加。</p>
+<h3>2. 手动开关与插孔名称</h3><p>总开关和三个插孔分别操作。点击状态按钮切换，等待设备回读确认。离线时无法控制，显示未知。插孔编号固定，点“改名”填写用途，清空名称恢复默认。页面反映设备开关状态，不代表功率测量或实际负载带电检测。</p>
+<h3>3. 定时任务</h3><p>点“添加定时”，选择设备、总开关或插孔、开关动作、时间及星期。任务按路由器本地时间重复执行，先检查时区和校时。离线或服务停止期间错过的任务不补发。首次请用可安全断电的负载测试。移除设备会删除关联任务。</p>
+<h3>4. 设置与操作日志</h3><p>设置中可修改日志保留天数和独立页面访问密码。免密码时，能够访问控制台的人可操作设备及修改配置；外网建议使用 HTTPS 和密码。操作日志可查看和下载最近 200 条，完整按日日志位于数据目录，过期文件自动清理。</p>
+<h3>5. 配置导入与导出</h3><p>“导出配置”下载 JSON，包含设备名称、MAC、插孔名称、定时规则和日志保留天数。迁移到新主机后点“导入配置”选择该文件。导入会覆盖现有设备和定时规则，先确认目标正确；导入前自动生成数据库备份，校验失败回滚。密码、认证开关和历史日志不迁移，主机名从目标路由器重新读取。</p>
+<h3>6. 自动发现与 OpenClash</h3><p>将 smartplugconnect.phicomm.com 的本地 DNS 映射到控制主机 LAN IP，并确保插排可以连接 TCP 8000。OpenClash 的“覆写设置 → DNS设置 → Fake-IP-Filter”黑名单中添加该域名。过滤 Fake-IP 只负责返回真实地址，还需本地 DNS 映射。</p>
+<p>本项目部署曾通过启用“自定义上游 DNS 服务器”“遵循规则”“追加上游 DNS”解决解析问题；这些是该部署的经验，并非所有网络的必选项。调整前检查自己的上游 DNS。验证域名应返回控制主机地址，而非 198.18.x.x 或 NXDOMAIN。设备已在线时，不要为重新发现而删除它。</p>
+<h3>7. 访问、升级与备份</h3><p>LuCI 菜单提供独立控制台入口，内网默认端口 8788。手机可添加到主屏幕。外网使用已配置的 HTTPS 反向代理，不要公开设备 TCP 8000。升级前导出配置，并备份 /etc/dc1-control；该目录含凭据，勿上传到公开仓库。更新后检查页面与服务版本。</p>
+</div></section>
 </main>
 <div id="notice" role="status"></div>
 <dialog id="deviceDialog"><form id="deviceForm"><h2 id="deviceTitle">添加设备</h2><div class="fields">
@@ -61,6 +75,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  };
 });
 const $ = id => document.getElementById(id);
+const controlSections=[...document.querySelector('main').querySelectorAll(':scope > section')].filter(s=>s.id!=='helpPanel');
+document.querySelector('header').after($('pageTabs'));
+function selectPage(help){controlSections.forEach(s=>{s.hidden=help || s.id==='diagnosticPanel';});$('helpPanel').hidden=!help;$('controlTab').setAttribute('aria-selected',String(!help));$('helpTab').setAttribute('aria-selected',String(help));}
+$('controlTab').onclick=()=>selectPage(false);
+$('helpTab').onclick=()=>selectPage(true);
 const diag = $('diagnosticPanel');
 $('diagnostics').onclick = () => { diag.hidden = !diag.hidden; diag.scrollIntoView({behavior:'smooth',block:'start'}); };
 $('copyDiag').onclick = async () => { await navigator.clipboard.writeText('nslookup smartplugconnect.phicomm.com\nss -lnt | grep 8000\nlogread -e dc1-control'); message('排查命令已复制'); };
